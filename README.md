@@ -166,6 +166,25 @@ doesn't bleed while headphones are in).
   sound slightly compressed** (reduced effective bit depth). Normal listening
   levels are unaffected.
 
+## Branch lineage-pc
+
+This branch carries the driver into the kernel of
+[LineageOS for PCs](https://github.com/mateusseiboth/android_device_pc_x86_64)
+(Linux 7.2), built in the kernel tree instead of with DKMS:
+
+- `patch_cirrus/cs420x.c` is the Linux 7.2.15 file with that project's patch
+  0028 (CS4208 Macs whose codec lost its EFI setup) and this driver's changes on
+  top. The changes of the 6.17 file that are not the driver's own (the quirk
+  table macros, `kzalloc`, the GPIO writes, the CS421x fields) follow 7.2.
+- The A1534 code runs only on the MacBook9,1 and MacBook10,1 (DMI). Every other
+  CS4208 Mac keeps the mainline driver.
+- `patch_cirrus_a1534_pcm.h` names the remove callback `.remove`, as the
+  installer's sed does for 6.17 and later, so this branch builds on 6.17 and
+  later only.
+
+The kernel patch made from this branch is `kernel/patches/0120-*` of the device
+repository.
+
 ## Credits
 
 - **davidjo** — original [snd_hda_macbookpro](https://github.com/davidjo/snd_hda_macbookpro) reverse-engineering this is built on

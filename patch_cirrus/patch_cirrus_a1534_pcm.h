@@ -1358,7 +1358,7 @@ static const struct hda_codec_ops cs_4208_patch_ops_explicit = {
 	.build_controls = cs_4208_build_controls_explicit,
 	.build_pcms = cs_4208_build_pcms_explicit,
 	.init = cs_4208_init_explicit,
-	.free = cs_4208_free_explicit,
+	.remove = cs_4208_free_explicit,
 	.unsol_event = cs_4208_unsol_event,
 	.suspend = cs_4208_suspend,
 	/* cs_alloc_spec() enables per-widget power saving.  Preserve the generic
