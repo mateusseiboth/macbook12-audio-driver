@@ -5,6 +5,7 @@
  * Copyright (c) 2009 Takashi Iwai <tiwai@suse.de>
  */
 
+#include <linux/dmi.h>
 #include <linux/init.h>
 #include <linux/slab.h>
 #include <linux/module.h>
@@ -729,10 +730,36 @@ static void cs4208_fix_amp_caps(struct hda_codec *codec, hda_nid_t adc)
 
 static const struct hda_codec_ops cs_4208_codec_ops;
 
-static int cs4208_probe(struct hda_codec *codec)
+/*
+ * The A1534 code (the macOS speaker trace, the speaker/headphone switching
+ * and the headset block) is for the 12-inch MacBook of 2016 and 2017 only.
+ * The CS4208 is also in other Macs (MacBook Air 6,x and 7,x, MacBook Pro
+ * 11,x and 12,x, Mac mini 7,1, iMac 16,1, Mac Pro 6,1), whose speakers are on
+ * the analog outputs: there the driver stays the mainline one.  Matched by
+ * DMI, not by the codec SSID (106b:6500), because a codec that lost its power
+ * since the firmware set it up reads the chip's own SSID 1013:4208.
+ */
+static const struct dmi_system_id cs4208_a1534_dmi[] = {
+	{
+		.ident = "MacBook9,1",
+		.matches = {
+			DMI_MATCH(DMI_SYS_VENDOR, "Apple"),
+			DMI_EXACT_MATCH(DMI_PRODUCT_NAME, "MacBook9,1"),
+		},
+	},
+	{
+		.ident = "MacBook10,1",
+		.matches = {
+			DMI_MATCH(DMI_SYS_VENDOR, "Apple"),
+			DMI_EXACT_MATCH(DMI_PRODUCT_NAME, "MacBook10,1"),
+		},
+	},
+	{} /* terminator */
+};
+
+static void cs4208_a1534_pre_probe(struct hda_codec *codec)
 {
 	struct cs_spec *spec = codec->spec;
-	int err;
 
 	/* The codec device outlives a driver rebind and keeps the fixup chosen
 	 * by the previous driver, whose table may be gone with its module;
@@ -741,9 +768,6 @@ static int cs4208_probe(struct hda_codec *codec)
 	codec->fixup_id = HDA_FIXUP_ID_NOT_SET;
 	codec->fixup_list = NULL;
 	codec->fixup_name = NULL;
-
-	/* exclude NID 0x10 (HP) from output volumes due to different steps */
-	spec->gen.out_vol_mask = 1ULL << 0x10;
 
 	/* As on the CS4206/4207, an ADC has one input amplifier whatever its
 	 * connection index.  Without this the amp cache holds one value per
@@ -756,17 +780,31 @@ static int cs4208_probe(struct hda_codec *codec)
 
 	//mb9-specific
 	cs_4208_save_boot_state(codec);
-	err = setup_a1534(codec);
-	err = play_a1534(codec);
+	setup_a1534(codec);
+	play_a1534(codec);
 	hda_codec_to_driver(codec)->ops = &cs_4208_codec_ops;
 	spec->gen.pcm_playback_hook = cs_4208_playback_pcm_hook;
 	//end
+}
+
+static int cs4208_probe(struct hda_codec *codec)
+{
+	struct cs_spec *spec = codec->spec;
+	bool a1534 = dmi_check_system(cs4208_a1534_dmi);
+	int err;
+
+	if (a1534)
+		cs4208_a1534_pre_probe(codec);
+
+	/* exclude NID 0x10 (HP) from output volumes due to different steps */
+	spec->gen.out_vol_mask = 1ULL << 0x10;
 
 	snd_hda_pick_fixup(codec, cs4208_models, cs4208_fixup_tbl,
 			   cs4208_fixups);
 	snd_hda_apply_fixup(codec, HDA_FIXUP_ACT_PRE_PROBE);
 
-	cs4208_hs_pre_probe(codec);
+	if (a1534)
+		cs4208_hs_pre_probe(codec);
 
 	snd_hda_override_wcaps(codec, 0x18,
 			       get_wcaps(codec, 0x18) | AC_WCAP_STEREO);
@@ -779,7 +817,8 @@ static int cs4208_probe(struct hda_codec *codec)
 		return err;
 
 	snd_hda_apply_fixup(codec, HDA_FIXUP_ACT_PROBE);
-	cs4208_hs_probe(codec);
+	if (a1534)
+		cs4208_hs_probe(codec);
 
 	return 0;
 }
